@@ -117,6 +117,12 @@ struct peer {
 	uint32_t seq;
 };
 
+struct snmp_rule {
+	char basename[IFNAMSIZ];
+	int len;
+	int base;
+} snmp_rule_t;
+
 #define PEER_MIRROR 0
 #define PEER_ROTATE 1
 

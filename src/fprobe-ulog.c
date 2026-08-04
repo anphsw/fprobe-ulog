@@ -100,6 +100,7 @@ enum {
 	Uflag,
 	uflag,
 	vflag,
+	Xflag,
 };
 
 static struct getopt_parms parms[] = {
@@ -122,6 +123,7 @@ static struct getopt_parms parms[] = {
 	{'U', MY_GETOPT_ARG_REQUIRED, 0, 0},
 	{'u', MY_GETOPT_ARG_REQUIRED, 0, 0},
 	{'v', MY_GETOPT_ARG_REQUIRED, 0, 0},
+	{'X', MY_GETOPT_ARG_REQUIRED, 0, 0},
 	{0, 0, 0, 0}
 };
 
@@ -203,6 +205,8 @@ static int emit_timeout = EMIT_TIMEOUT, unpending_timeout = UNPENDING_TIMEOUT;
 static struct nflog_handle *nflog_handle;
 static uint32_t nflog_gmask = 1;
 static unsigned char *cap_buf;
+static int nsnmp_rules = 0;
+static struct snmp_rule *snmp_rules;
 static struct passwd *pw = 0;
 
 void usage()
@@ -295,6 +299,21 @@ hash_t hash_flow(struct Flow *flow)
 {
 	if (flow->flags & FLOW_FRAG) return hash(flow, sizeof(struct Flow_F));
 	else return hash(flow, sizeof(struct Flow_TL));
+}
+
+uint16_t snmp_index(char *name) {
+	uint32_t i;
+
+	if (!name || !*name) return 0;
+
+	for (i = 0; (int) i < nsnmp_rules; i++) {
+		if (strncmp(snmp_rules[i].basename, name, snmp_rules[i].len)) continue;
+		return atoi(&name[snmp_rules[i].len]) + snmp_rules[i].base;
+	}
+
+	if ((i = if_nametoindex(name))) return i;
+
+	return -1;
 }
 
 inline void copy_flow(struct Flow *src, struct Flow *dst)
@@ -890,8 +909,14 @@ static int fprobe_cb(struct nflog_g_handle *gh, struct nfgenmsg *nfmsg,
 
 	flow->sip = nl->ip_src;
 	flow->dip = nl->ip_dst;
-	flow->iif = nflog_get_indev(nfd);
-	flow->oif = nflog_get_outdev(nfd);
+	if (nsnmp_rules > 0) {
+	    char iifname[IFNAMSIZ], oifname[IFNAMSIZ];
+	    flow->iif = snmp_index(if_indextoname(nflog_get_indev(nfd), (char *) &iifname));
+	    flow->oif = snmp_index(if_indextoname(nflog_get_outdev(nfd), (char *) &oifname));
+	} else {
+	    flow->iif = nflog_get_indev(nfd);
+	    flow->oif = nflog_get_outdev(nfd);
+	}
 	flow->tos = mark_is_tos ? nflog_get_nfmark(nfd) : nl->ip_tos;
 	flow->proto = nl->ip_p;
 	flow->id = 0;
@@ -1039,7 +1064,7 @@ void *cap_thread()
 int main(int argc, char **argv)
 {
 	char errpbuf[512];
-	char *dhost, *dport, *lhost, *type = 0, *log_suffix = 0;
+	char *dhost, *dport, *lhost, *type = 0, *log_suffix = 0, *rule;
 	int c, i, sock, memory_limit = 0;
 	struct nflog_g_handle *gh;
 	struct addrinfo hints, *res;
@@ -1140,6 +1165,31 @@ int main(int argc, char **argv)
 		}
 	}
 	if (parms[mflag].count) memory_limit = atoi(parms[mflag].arg) << 10;
+	if (parms[Xflag].count) {
+		for(i = 0; parms[Xflag].arg[i]; i++)
+			if (parms[Xflag].arg[i] == ':') nsnmp_rules++;
+		if (!(snmp_rules = malloc(nsnmp_rules * sizeof(struct snmp_rule))))
+			goto err_malloc;
+		rule = strtok(parms[Xflag].arg, ":");
+		for (i = 0; rule; i++) {
+			snmp_rules[i].len = strlen(rule);
+			if (snmp_rules[i].len > IFNAMSIZ) {
+				fprintf(stderr, "Illegal %s\n", "interface basename");
+				exit(1);
+			}
+			strncpy(snmp_rules[i].basename, rule, snmp_rules[i].len);
+			if (!*(rule - 1)) *(rule - 1) = ',';
+			rule = strtok(NULL, ",");
+			if (!rule) {
+				fprintf(stderr, "Illegal %s\n", "SNMP rule");
+				exit(1);
+			}
+			snmp_rules[i].base = atoi(rule);
+			*(rule - 1) = ':';
+			rule = strtok(NULL, ":");
+		}
+		nsnmp_rules = i;
+	}
 	if (parms[tflag].count)
 		sscanf(parms[tflag].arg, "%d:%d", &emit_rate_bytes, &emit_rate_delay);
 	if (parms[aflag].count) {
