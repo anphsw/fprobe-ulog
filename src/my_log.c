@@ -46,6 +46,7 @@ void my_log(unsigned level, const char *format, ...)
 	if (level <= my_log_min_level) {
 		va_start(args, format);
 		vsnprintf(msg, sizeof(msg), format, args);
+		va_end(args);
 		snprintf(msg_prefix, sizeof(msg_prefix), "[%s]: ", my_log_names[level]);
 
 		if (my_log_flags & MY_LOG_SYSLOG)
