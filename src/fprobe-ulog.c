@@ -1301,7 +1301,8 @@ int main(int argc, char **argv)
 
 	my_log_open(ident, verbosity, log_dest);
 	if (!(log_dest & 2)) {
-		switch (fork()) {
+		pid_t childpid = fork();
+		switch (childpid) {
 			case -1:
 				fprintf(stderr, "fork(): %s", strerror(errno));
 				exit(1);
@@ -1314,6 +1315,12 @@ int main(int argc, char **argv)
 				break;
 
 			default:
+				if (!(pidfile = fopen(pidfilepath, "w")))
+					my_log(LOG_ERR, "Can't create pid file. fopen(): %s", strerror(errno));
+				else {
+					fprintf(pidfile, "%ld\n", (long) childpid);
+					fclose(pidfile);
+				}
 				exit(0);
 		}
 	} else {
@@ -1410,13 +1417,6 @@ int main(int argc, char **argv)
 			my_log(LOG_CRIT, "setreuid(%u): %s", pw->pw_uid, strerror(errno));
 			exit(1);
 		}
-	}
-
-	if (!(pidfile = fopen(pidfilepath, "w")))
-		my_log(LOG_ERR, "Can't create pid file. fopen(): %s", strerror(errno));
-	else {
-		fprintf(pidfile, "%ld\n", (long) pid);
-		fclose(pidfile);
 	}
 
 	my_log(LOG_INFO, "pid: %d", pid);
