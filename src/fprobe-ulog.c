@@ -622,18 +622,6 @@ void *fill(int fields, uint16_t *format, struct Flow *flow, void *p)
 	return p;
 }
 
-void setuser() {
-	/*
-	Workaround for clone()-based threads
-	Try to change EUID independently of main thread
-	*/
-	if (pw) {
-		setgroups(0, NULL);
-		setregid(pw->pw_gid, pw->pw_gid);
-		setreuid(pw->pw_uid, pw->pw_uid);
-	}
-}
-
 void *emit_thread()
 {
 	struct Flow *flow;
@@ -644,8 +632,6 @@ void *emit_thread()
 
 	p = (void *) &emit_packet + netflow->HeaderSize;
 	timeout.tv_nsec = 0;
-
-	setuser();
 
 	for (;;) {
 		pthread_mutex_lock(&emit_mutex);
@@ -733,8 +719,6 @@ void *unpending_thread()
 	char logbuf[256];
 #endif
 
-	setuser();
-
 	timeout.tv_nsec = 0;
 	pthread_mutex_lock(&unpending_mutex);
 
@@ -779,8 +763,6 @@ void *scan_thread()
 	struct Flow *flow, **flowpp;
 	struct Time now;
 	struct timespec timeout;
-
-	setuser();
 
 	timeout.tv_nsec = 0;
 	pthread_mutex_lock(&scan_mutex);
@@ -875,8 +857,6 @@ void *cap_thread()
 	char buf[64];
 	char logbuf[256];
 #endif
-
-	setuser();
 
 	while (!killed) {
 		len = ipulog_read(ulog_handle, cap_buf, CAPTURE_SIZE, 1);
@@ -1386,6 +1366,21 @@ int main(int argc, char **argv)
 		}
 	}
 
+	if (pw) {
+		if (setgroups(0, NULL)) {
+			my_log(LOG_CRIT, "setgroups(): %s", strerror(errno));
+			exit(1);
+		}
+		if (setregid(pw->pw_gid, pw->pw_gid)) {
+			my_log(LOG_CRIT, "setregid(%u): %s", pw->pw_gid, strerror(errno));
+			exit(1);
+		}
+		if (setreuid(pw->pw_uid, pw->pw_uid)) {
+			my_log(LOG_CRIT, "setreuid(%u): %s", pw->pw_uid, strerror(errno));
+			exit(1);
+		}
+	}
+
 	schedp.sched_priority = schedp.sched_priority - THREADS + 2;
 	pthread_attr_init(&tattr);
 	for (i = 0; i < THREADS - 1; i++) {
@@ -1402,21 +1397,6 @@ int main(int argc, char **argv)
 		}
 		pthread_detach(thid);
 		schedp.sched_priority++;
-	}
-
-	if (pw) {
-		if (setgroups(0, NULL)) {
-			my_log(LOG_CRIT, "setgroups(): %s", strerror(errno));
-			exit(1);
-		}
-		if (setregid(pw->pw_gid, pw->pw_gid)) {
-			my_log(LOG_CRIT, "setregid(%u): %s", pw->pw_gid, strerror(errno));
-			exit(1);
-		}
-		if (setreuid(pw->pw_uid, pw->pw_uid)) {
-			my_log(LOG_CRIT, "setreuid(%u): %s", pw->pw_uid, strerror(errno));
-			exit(1);
-		}
 	}
 
 	my_log(LOG_INFO, "pid: %d", pid);
