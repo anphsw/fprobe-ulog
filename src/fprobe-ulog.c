@@ -301,19 +301,56 @@ hash_t hash_flow(struct Flow *flow)
 	else return hash(flow, sizeof(struct Flow_TL));
 }
 
-uint16_t snmp_index(char *name) {
+#define IFINDEX_CACHE_SIZE  65536u
+#define IFINDEX_CACHE_MASK  (IFINDEX_CACHE_SIZE - 1)
+
+struct ifindex_cache_entry {
+    uint32_t ifindex;
+    uint16_t value;
+};
+
+static struct ifindex_cache_entry ifindex_cache[IFINDEX_CACHE_SIZE];
+static uint8_t ifindex_cache_valid[IFINDEX_CACHE_SIZE] = { 0 };
+
+static int ifindex_cache_get(uint32_t ifindex, uint16_t *value)
+{
+    struct ifindex_cache_entry *e = &ifindex_cache[ifindex & IFINDEX_CACHE_MASK];
+    if (ifindex_cache_valid[ifindex & IFINDEX_CACHE_MASK] && e->ifindex == ifindex) {
+	*value = e->value;
+	return 1;
+    }
+    return 0;
+}
+
+static void ifindex_cache_put(uint32_t ifindex, uint16_t value)
+{
+    struct ifindex_cache_entry *e = &ifindex_cache[ifindex & IFINDEX_CACHE_MASK];
+    e->ifindex = ifindex;
+    e->value = value;
+    ifindex_cache_valid[ifindex & IFINDEX_CACHE_MASK] = 1;
+}
+
+uint16_t snmp_index_translate(uint32_t ifindex) {
+	if (!ifindex) return 0;
+
+	uint16_t output = 0;
+	if (ifindex_cache_get(ifindex, &output)) return output;
+
+	char name[IFNAMSIZ];
+	if (!if_indextoname(ifindex, (char *) &name)) goto done;
+
 	uint32_t i;
-
-	if (!name || !*name) return 0;
-
 	for (i = 0; (int) i < nsnmp_rules; i++) {
 		if (strncmp(snmp_rules[i].basename, name, snmp_rules[i].len)) continue;
-		return atoi(&name[snmp_rules[i].len]) + snmp_rules[i].base;
+		output = atoi(&name[snmp_rules[i].len]) + snmp_rules[i].base;
+		goto done;
 	}
 
-	if ((i = if_nametoindex(name))) return i;
+	output = if_nametoindex(name);
 
-	return -1;
+	done:
+	ifindex_cache_put(ifindex, output);
+	return output;
 }
 
 inline void copy_flow(struct Flow *src, struct Flow *dst)
@@ -775,6 +812,8 @@ void *scan_thread()
 #if ((DEBUG) & DEBUG_S)
 		my_log(LOG_DEBUG, "S: %d", now.sec);
 #endif
+		if (nsnmp_rules > 0) memset(&ifindex_cache_valid, 0, sizeof(ifindex_cache_valid));
+
 		for (i = 0; i < 1 << HASH_BITS ; i++) {
 			pthread_mutex_lock(&flows_mutex[i]);
 			flow = flows[i];
@@ -910,9 +949,8 @@ static int fprobe_cb(struct nflog_g_handle *gh, struct nfgenmsg *nfmsg,
 	flow->sip = nl->ip_src;
 	flow->dip = nl->ip_dst;
 	if (nsnmp_rules > 0) {
-	    char iifname[IFNAMSIZ], oifname[IFNAMSIZ];
-	    flow->iif = snmp_index(if_indextoname(nflog_get_indev(nfd), (char *) &iifname));
-	    flow->oif = snmp_index(if_indextoname(nflog_get_outdev(nfd), (char *) &oifname));
+	    flow->iif = snmp_index_translate(nflog_get_indev(nfd));
+	    flow->oif = snmp_index_translate(nflog_get_outdev(nfd));
 	} else {
 	    flow->iif = nflog_get_indev(nfd);
 	    flow->oif = nflog_get_outdev(nfd);
