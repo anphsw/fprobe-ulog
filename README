@@ -3,11 +3,24 @@ First of all sorry for my clumsy English.
 General information:
 ====================
 
-fprobe-ulog: a NetFlow probe - libipulog-based tool that collect network
+fprobe-ulog: a NetFlow probe - libnetfilter_log-based tool that collect network
 traffic data and emit it as NetFlow flows towards the specified
 collector.
 
 URL: http://fprobe.sourceforge.net
+
+Usage:
+=============
+nftables exmaple for router (capture all forwarded traffic)
+
+table inet mangle {
+    chain forward {
+	log group 1 snaplen 40 queue-threshold 32;
+    }
+}
+
+fprobe-ulog -X,eth0.:0,ppp:10000 192.168.1.1:2055//m
+(will use ifindex 1000 for packets from eth0.1000, 10555 for ppp555)
 
 Compiling and installing:
 =========================
