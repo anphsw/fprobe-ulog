@@ -1128,8 +1128,6 @@ int main(int argc, char **argv)
 	while ((c = my_getopt(argc, argv, parms)) != -1) {
 		switch (c) {
 			case '?':
-				usage();
-
 			case 'h':
 				usage();
 		}
@@ -1233,7 +1231,7 @@ int main(int argc, char **argv)
 		nsnmp_rules = i;
 	}
 	if (parms[tflag].count)
-		sscanf(parms[tflag].arg, "%d:%d", &emit_rate_bytes, &emit_rate_delay);
+		sscanf(parms[tflag].arg, "%u:%u", &emit_rate_bytes, &emit_rate_delay);
 	if (parms[aflag].count) {
 		if (getaddrinfo(parms[aflag].arg, 0, &hints, &res)) {
 		bad_lhost:
