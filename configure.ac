@@ -3,8 +3,8 @@ define([AC_CACHE_LOAD], )
 define([AC_CACHE_SAVE], )
 
 AC_INIT
-AC_CANONICAL_SYSTEM
-AM_INIT_AUTOMAKE(fprobe-ulog,1.1)
+AC_CANONICAL_TARGET
+AM_INIT_AUTOMAKE(fprobe-ulog,1.3)
 AM_CONFIG_HEADER(config.h)
 
 AC_PROG_CC
@@ -12,7 +12,7 @@ AC_PROG_INSTALL
 AC_PROG_RANLIB
 dnl AC_CHECK_TOOL(RANLIB, ranlib, :)
 
-AC_CHECK_LIB(pthread, pthread_create, ,	[AC_ERROR(POSIX threads not found)])
+AC_CHECK_LIB(pthread, pthread_create, ,	[AC_MSG_ERROR(POSIX threads not found)])
 
 dnl ************************************************
 dnl inttypes
@@ -48,7 +48,7 @@ case "$mem" in
 		mem_bits="16"
 		;;
 	*)
-		AC_ERROR(Invalid argument: "$mem")
+		AC_MSG_ERROR(Invalid argument: "$mem")
 		;;
 esac
 
@@ -69,11 +69,11 @@ hash_bits=`echo "$hash"|cut -b 4-`
 if test "$hash_type" = "xor"; then
 	AC_DEFINE_UNQUOTED(HASH_TYPE_XOR, , Hash type)
 	if test "$hash_bits" != "8" -a "$hash_bits" != "16"; then
-		AC_ERROR(Invalid argument: "$withval")
+		AC_MSG_ERROR(Invalid argument: "$withval")
 	fi
 else
 	if test "$hash" != "crc16"; then
-		AC_ERROR(Invalid argument: "$hash")
+		AC_MSG_ERROR(Invalid argument: "$hash")
 	fi
 	AC_DEFINE_UNQUOTED(HASH_TYPE_CRC, , Hash type)
 fi
@@ -183,4 +183,5 @@ AC_SUBST(VERSION)
 DATE=`date +%Y-%m-%d`
 AC_SUBST(DATE)
 
-AC_OUTPUT(Makefile src/Makefile)
+AC_CONFIG_FILES([Makefile src/Makefile])
+AC_OUTPUT
