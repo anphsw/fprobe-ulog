@@ -309,8 +309,8 @@ struct ifindex_cache_entry {
     uint16_t value;
 };
 
-static struct ifindex_cache_entry ifindex_cache[IFINDEX_CACHE_SIZE];
-static uint8_t ifindex_cache_valid[IFINDEX_CACHE_SIZE] = { 0 };
+static struct ifindex_cache_entry *ifindex_cache = NULL;
+static uint8_t *ifindex_cache_valid = NULL;
 
 static int ifindex_cache_get(uint32_t ifindex, uint16_t *value)
 {
@@ -812,7 +812,7 @@ void *scan_thread()
 #if ((DEBUG) & DEBUG_S)
 		my_log(LOG_DEBUG, "S: %d", now.sec);
 #endif
-		if (nsnmp_rules > 0) memset(&ifindex_cache_valid, 0, sizeof(ifindex_cache_valid));
+		if (ifindex_cache_valid) memset(ifindex_cache_valid, 0, IFINDEX_CACHE_SIZE * sizeof(*ifindex_cache_valid));
 
 		for (i = 0; i < 1 << HASH_BITS ; i++) {
 			pthread_mutex_lock(&flows_mutex[i]);
@@ -1204,6 +1204,10 @@ int main(int argc, char **argv)
 	}
 	if (parms[mflag].count) memory_limit = atoi(parms[mflag].arg) << 10;
 	if (parms[Xflag].count) {
+		if (!(ifindex_cache = malloc(IFINDEX_CACHE_SIZE * sizeof(*ifindex_cache))))
+			goto err_malloc;
+		if (!(ifindex_cache_valid = calloc(IFINDEX_CACHE_SIZE, sizeof(*ifindex_cache_valid))))
+			goto err_malloc;
 		for(i = 0; parms[Xflag].arg[i]; i++)
 			if (parms[Xflag].arg[i] == ':') nsnmp_rules++;
 		if (!(snmp_rules = malloc(nsnmp_rules * sizeof(struct snmp_rule))))
